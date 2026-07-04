@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project App2AR - HUD</title>
+    <style>
+        /* Reset and layout basics */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        /* Split Screen Container for VR Headset */
+        .vr-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Individual Eye Viewport */
+        .eye-view {
+            position: relative;
+            width: 50%;
+            height: 100%;
+            overflow: hidden;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Background Video Feed */
+        .bg-video {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: translate(-50%, -50%);
+            z-index: 1;
+        }
+
+        /* Dark overlay to make the UI pop over the camera */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.25);
+            z-index: 2;
+        }
+
+        /* HUD Header / Title */
+        .hud-header {
+            position: absolute;
+            top: 5%;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            color: #00ffcc;
+            font-size: 18px;
+            letter-spacing: 2px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.8);
+            z-index: 3;
+        }
+        .hud-subtitle {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.7);
+            letter-spacing: 1px;
+            margin-top: 2px;
+        }
+
+        /* Search Bar Setup */
+        .search-container {
+            position: absolute;
+            top: 18%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 70%;
+            z-index: 3;
+        }
+        .search-bar {
+            width: 100%;
+            padding: 10px 15px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid rgba(0, 255, 204, 0.5);
+            border-radius: 20px;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.2);
+            transition: border 0.3s, box-shadow 0.3s;
+        }
+        .search-bar:focus {
+            border-color: #00ffcc;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.6);
+        }
+
+        /* Curved Grid Launcher (Occupies lower half) */
+        .hud-content {
+            position: absolute;
+            top: 55%; 
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            height: 40%; 
+            
+            display: grid;
+            grid-template-columns: repeat(5, 1fr); 
+            grid-template-rows: repeat(2, 1fr); 
+            gap: 12px; 
+            justify-items: center;
+            align-items: center;
+            z-index: 3;
+        }
+
+        /* Large App Bubbles */
+        .hud-bubble {
+            width: 75px; 
+            height: 75px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgba(0, 255, 204, 0.7);
+            border-radius: 50%; 
+            color: #fff;
+            
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+            text-shadow: 0 0 5px rgba(0, 255, 204, 0.8);
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.4);
+        }
+        .hud-bubble:active {
+            transform: scale(0.9) !important;
+            background: rgba(0, 255, 204, 0.3);
+        }
+
+        /* Curved Layout Adjustments: Shift outer bubbles up */
+        /* Row 1 curve styling */
+        .hud-content > :nth-child(1), .hud-content > :nth-child(5) { transform: translateY(-15px); }
+        .hud-content > :nth-child(2), .hud-content > :nth-child(4) { transform: translateY(-5px); }
+
+        /* Row 2 curve styling */
+        .hud-content > :nth-child(6), .hud-content > :nth-child(10) { transform: translateY(-25px); }
+        .hud-content > :nth-child(7), .hud-content > :nth-child(9) { transform: translateY(-12px); }
+
+        /* Center guidelines for alignment */
+        .guide-line {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 1px;
+            height: 100%;
+            background: rgba(0, 255, 204, 0.15);
+            z-index: 2;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= PERMISSION SYSTEM POPUP ================= -->
+    <div id="permissionOverlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 9999; display: flex; justify-content: center; align-items: center; font-family: sans-serif; text-align: center; padding: 20px;">
+        <div style="background: #111; border: 2px solid #00ffcc; border-radius: 15px; padding: 30px; max-width: 400px; box-shadow: 0 0 20px rgba(0,255,204,0.4);">
+            <h2 style="color: #00ffcc; margin-bottom: 15px;">App Synchronization</h2>
+            <p style="color: #fff; font-size: 14px; line-height: 1.5; margin-bottom: 25px;">
+                Project APP2AR requests permission to read your device's application library to populate the lower HUD layout rows.
+            </p>
+            <button onclick="grantAppPermission(true)" style="background: #00ffcc; color: #000; border: none; padding: 12px 25px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; margin-right: 10px; box-shadow: 0 0 10px rgba(0,255,204,0.5);">
+                ALLOW
+            </button>
+            <button onclick="grantAppPermission(false)" style="background: transparent; color: #ff3366; border: 2px solid #ff3366; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer;">
+                DENY
+            </button>
+        </div>
+    </div>
+
+    <div class="vr-container">
+        
+        <!-- ================= LEFT EYE VIEWPORT ================= -->
+        <div class="eye-view">
+            <video id="leftVideo" class="bg-video" autoplay playsinline muted></video>
+            <div class="ui-overlay"></div>
+            <div class="guide-line"></div>
+            
+            <div class="hud-header">
+                PROJECT APP2AR
+                <div class="hud-subtitle">HUD V1.0</div>
+            </div>
+
+            <div class="search-container">
+                <input type="text" class="search-bar" placeholder="Search apps or web...">
+            </div>
+
+            <div id="leftGrid" class="hud-content">
+                <!-- Starts empty; loaded via permission checker script -->
+            </div>
+        </div>
+
+        <!-- ================= RIGHT EYE VIEWPORT ================= -->
+        <div class="eye-view">
+            <video id="rightVideo" class="bg-video" autoplay playsinline muted></video>
+            <div class="ui-overlay"></div>
+            <div class="guide-line"></div>
+            
+            <div class="hud-header">
+                PROJECT APP2AR
+                <div class="hud-subtitle">HUD V1.0</div>
+            </div>
+
+            <div class="search-container">
+                <input type="text" class="search-bar" placeholder="Search apps or web...">
+            </div>
+
+            <div id="rightGrid" class="hud-content">
+                <!-- Starts empty; loaded via permission checker script -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ================= HARDWARE ENGINE CONTROLS ================= -->
+    <script>
+        // System variables
+        let appAccessGranted = false;
+
+        // Camera Feed System
+        async function initVRCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                document.getElementById('leftVideo').srcObject = stream;
+                document.getElementById('rightVideo').srcObject = stream;
+            } catch (err) {
+                console.error("Camera feed disabled or blocked: ", err);
+            }
+        }
+
+        // Permission Evaluation Script
+        function grantAppPermission(isAccepted) {
+            const overlay = document.getElementById('permissionOverlay');
+            overlay.style.display = 'none'; // Dismiss popup
+            
+            if (isAccepted) {
+                appAccessGranted = true;
+                buildHUDLayout(true); // Populate with functional application triggers
+                initVRCamera(); // Launch pass-through camera background
+            } else {
+                appAccessGranted = false;
+                buildHUDLayout(false); // Populate with locked placeholder bubbles
+                initVRCamera();
+            }
+        }
+
+        // Dynamic Builder Engine for the Curving Grid Rows
+        function buildHUDLayout(hasAccess) {
+            const leftGrid = document.getElementById('leftGrid');
+            const rightGrid = document.getElementById('rightGrid');
+            
+            // Define active apps vs locked apps
+            const targetApps = hasAccess ? [
+                { name: 'Chess', target: 'Chess Room' },
+                { name: 'Dodger', target: 'Space Dodger' },
+                { name: 'EA FC', target: 'FC Mobile' },
+                { name: 'Maps', target: 'Maps' },
+                { name: 'YT', target: 'YouTube' },
+                { name: '🎵', target: 'Spotify' },
+                { name: '✉️', target: 'Email' },
+                { name: '🕒', target: 'Clock' },
+                { name: '⚙️', target: 'Settings' },
+                { name: '#_', target: 'Terminal' }
+            ] : [
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' },
+                { name: '🔒 Locked', target: 'LOCKED' }
+            ];
+
+            let htmlContent = '';
+            targetApps.forEach(app => {
+                htmlContent += `<div class="hud-bubble" onclick="triggerApp('${app.target}')">${app.name}</div>`;
+            });
+
+            leftGrid.innerHTML = htmlContent;
+            rightGrid.innerHTML = htmlContent;
+        }
+
+        // Action function when a user taps an AR bubble link
+        function triggerApp(appName) {
+            if (!appAccessGranted || appName === 'LOCKED') {
+                alert("Access Denied: Please grant application permissions to launch external links.");
+                return;
+            }
+
+            if (navigator.vibrate) navigator.vibrate(40); // Haptic feedback
+            
+            // Execute native application launcher intent packages
+            if (appName === 'Space Dodger') {
+                window.location.href = "intent://#Intent;scheme=clashroyale;package=com.supercell.clashroyale;end";
+            } 
+            else if (appName === 'Chess Room') {
+                window.location.href = "intent://#Intent;package=com.chess;end";
+            } 
+            else if (appName === 'FC Mobile') {
+                window.location.href = "intent://#Intent;package=com.ea.gp.fifamobile;end";
+            }
+            else if (appName === 'Maps') {
+                window.location.href = "intent://geo:0,0?q=3d+maps#Intent;package=com.google.android.apps.maps;end";
+            } 
+            else if (appName === 'YouTube') {
+                window.location.href = "intent://#Intent;package=com.google.android.youtube;end";
+            }
+            else if (appName === 'Spotify') {
+                window.location.href = "intent://#Intent;package=com.spotify.music;end";
+            }
+            else if (appName === 'Email') {
+                window.location.href = "intent://#Intent;package=com.google.android.gm;end";
+            }
+            else if (appName === 'Settings') {
+                window.location.href = "intent://#Intent;action=android.settings.SETTINGS;end";
+            }
+            else {
+                alert("Launching system service: " + appName);
+            }
+        }
+    </script>
+</body>
+</html>
